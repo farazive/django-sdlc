@@ -25,3 +25,8 @@ Changes to these require explicit human approval, made by a human directly.
 ## Tests
 
 - Tests are never deleted, skipped, or marked `xfail` to make a build pass. A failing test describes a real regression — fix the code, or get explicit sign-off to change the test's expectations because the behavior it documents was intentionally changed.
+- Safety guards, checks, and assertions are never disabled to make a build pass. Any new exception requires explicit approval and an entry in the section below.
+
+## Approved Exceptions
+
+- **`DJANGO_ALLOW_ASYNC_UNSAFE=1`** — set only on the `make e2e` target (`Makefile`), nowhere else. Playwright's sync API leaves an asyncio event loop running in the test process's main thread; Django's async-unsafe DB guard sees that loop during `pytest-django`'s test-database setup/teardown against `live_server` and refuses, even though nothing in the test is actually concurrent. This is a well-known, narrowly-scoped interaction between those two libraries, not a real safety violation — but the exception is recorded here so it stays a deliberate, examined decision rather than something that quietly spreads to other targets.

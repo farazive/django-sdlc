@@ -11,7 +11,9 @@ A Django hello-world app (project package `config`, single app `hello`) that ser
 **Docker is the only execution path.** Every operation goes through the `Makefile`, which wraps `docker compose run --rm dev <command>`. Never run `python`/`pip`/`manage.py` on the host — there's nothing installed there to run it with.
 
 ```bash
-make setup       # build the dev image, migrate, seed_demo — sufficient for a fresh clone
+make setup       # build the dev image, migrate, seed_demo — then exits, nothing left running
+make up          # start the dev server in the background: http://localhost:8000/
+make down        # stop it
 make test        # pytest, unit + integration, excludes tests/e2e/
 make lint        # ruff check + ruff format --check + makemigrations --check --dry-run + pip-compile --check
 make e2e         # Playwright suite (tests/e2e/)
@@ -19,10 +21,14 @@ make seed        # re-run seed_demo
 make reset-db    # delete the SQLite file, migrate, seed
 make shell       # interactive bash in the dev container
 make lock        # regenerate requirements.txt / requirements-dev.txt from the .in files
-make prod-smoke  # build the runtime image, start it, poll / for 200, tear down
+make prod-smoke  # build the runtime image, start it on :8001, poll for 200, tear down
 ```
 
-No target requires anything on the host besides Docker.
+No target requires anything on the host besides Docker (and `curl`, used only by `prod-smoke`'s poll loop).
+
+**Two different loops, don't mix them up:**
+- **Human, browsing locally**: `make setup` once, then `make up` / `make down` as needed.
+- **Agent / CI**: `make setup && make lint && make test && make e2e && make prod-smoke` — this never calls `up`. Every target here builds, does its work, and exits; none of them leave a container running, so there's no ordering dependency between them and no state one target can leak into the next.
 
 ## Architecture
 
@@ -36,6 +42,12 @@ No target requires anything on the host besides Docker.
 **File ownership**: the `dev` container's bind-mounted source tree means anything the container writes (migrations, `__pycache__`, coverage output, agent-generated code) must be owned by the host user, not root. `Makefile` exports `UID`/`GID` (via Make's `export`, not a shell `export UID=...` — bash treats `UID` as a readonly builtin, so that specific spelling only works through Make's env-passing mechanism) and `docker-compose.yml` passes them as build args to create `appuser` with matching IDs.
 
 **SQLite location**: named volume `sqlite_data` mounted at `/data` for the `dev` service; `DATABASE_URL=sqlite:////data/db.sqlite3` (four slashes — scheme + absolute path). The `prod` profile gets a fresh, unmounted SQLite file inside the container on every start. **SQLite is case-sensitive on string comparison** — any case-insensitive behavior must be implemented explicitly in application code, never assumed from the database.
+
+**Ports**: `dev` publishes `8000` (browse it via `make up`); the `prod` profile publishes `8001` — deliberately different so `make prod-smoke` can run at any time without contending for the port a human might have `make up` holding. `prod-smoke` polls `http://localhost:8001/`.
+
+**`dev` vs `prod` SECRET_KEY handling differs on purpose.** `dev`'s compose environment has `SECRET_KEY: ${SECRET_KEY:-dev-only-insecure-key-...}` — a throwaway default so a fresh clone with no `.env` still boots; acceptable because it's never anything but a local/CI sandbox. `web` (the `prod` profile) instead uses the bare pass-through form `environment: [SECRET_KEY, ...]` — inherit from the invoking shell if set, omit if not. It deliberately has **no default and no `${VAR:?...}` guard in the compose file**: Compose interpolates `${VAR:?...}` at parse time for the *whole* file, before profile filtering, so a required-var guard there would break every command (`make up`, `test`, `lint`, `down`) even though none of them touch `web`. The actual "missing secret = loud failure" guard lives where it belongs, in `config/settings.py` (`SECRET_KEY = env("SECRET_KEY")`, no default → `ImproperlyConfigured`). `make prod-smoke` generates its own throwaway key at run time via the already-built `runtime` image (`docker run --rm --entrypoint python django-pipeline-runtime:local -c "import secrets; ..."` — the `--entrypoint` override is required, since the image's real `ENTRYPOINT` runs `migrate` first and would otherwise swallow the one-off command); the key is never written to a file, logged, or committed.
+
+**`dev`'s `DEBUG`/`ALLOWED_HOSTS` are hardcoded in `docker-compose.yml`, not left to `.env`.** Without `DEBUG=true`, `manage.py runserver` won't serve static files at all (it only auto-serves them under `DEBUG=True`), and the `dev` image never runs `collectstatic` — so WhiteNoise would have nothing to serve either. This is dev-only; the `prod` profile stays `DEBUG=False` and picks up `ALLOWED_HOSTS` from `.env` normally.
 
 **Dependency management is pip-tools, not hand-pinned.** `requirements.in` / `requirements-dev.in` list direct dependencies loosely; `requirements.txt` / `requirements-dev.txt` are fully pinned with hashes, generated via `pip-compile --generate-hashes --allow-unsafe`, and committed. **Never hand-edit the generated `.txt` files** — change the `.in` file and run `make lock`.
 
