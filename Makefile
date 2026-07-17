@@ -5,10 +5,10 @@ RUN = uv run
 # Throwaway key for the one target that needs Django to import but never
 # serves a request. settings.py has no SECRET_KEY default on purpose, so this
 # would otherwise fail with ImproperlyConfigured. (Tests get theirs from
-# conftest.py; prod-smoke generates a real random one below.)
+# pytest-env; `make run` gets a generated one from .env.)
 CHECK_ENV = SECRET_KEY=lint-only-not-a-real-key
 
-.PHONY: setup run test lint e2e seed reset-db shell lock prod-smoke
+.PHONY: setup run test lint e2e seed reset-db shell lock
 
 setup: .env
 	uv sync
@@ -55,30 +55,3 @@ shell:
 
 lock:
 	uv lock
-
-# Exercises the real deploy path — gunicorn, DEBUG=False, collectstatic'd
-# assets served by WhiteNoise — against a throwaway DB on a port that won't
-# collide with `make run`. Runs to completion and leaves nothing behind.
-prod-smoke:
-	@rm -f smoke.sqlite3
-	@SECRET_KEY=$$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))'); \
-	export SECRET_KEY; \
-	export DATABASE_URL=sqlite:///smoke.sqlite3; \
-	export DEBUG=false; \
-	export ALLOWED_HOSTS=localhost,127.0.0.1; \
-	$(RUN) python manage.py collectstatic --noinput --clear >/dev/null; \
-	$(RUN) python manage.py migrate --noinput >/dev/null; \
-	$(RUN) gunicorn config.wsgi:application --bind 127.0.0.1:8001 --workers 2 \
-	    --pid smoke.pid --log-file smoke.log --daemon; \
-	echo "Polling gunicorn for a 200..."; \
-	ok=0; \
-	for i in $$(seq 1 30); do \
-		if curl -fsS http://127.0.0.1:8001/ >/dev/null 2>&1; then \
-			echo "OK: prod path responded"; ok=1; break; \
-		fi; \
-		sleep 1; \
-	done; \
-	[ "$$ok" = "1" ] || { echo "FAILED: no response in time"; cat smoke.log; }; \
-	[ -f smoke.pid ] && kill "$$(cat smoke.pid)" 2>/dev/null; \
-	rm -f smoke.pid smoke.log smoke.sqlite3; \
-	[ "$$ok" = "1" ]

@@ -12,7 +12,7 @@ The real guard rails are that every change lands via PR, and that CI runs the sa
 
 Changes to `Makefile`, `.github/workflows/**`, or `config/settings.py` are allowed but never incidental. Say in the PR description what stage-level behavior changed and why. "Refactored the workflow" is not a reason.
 
-The Makefile is the single definition of what `lint`/`test`/`e2e`/`prod-smoke` mean. CI calls those targets and must not reimplement them — logic added directly to the YAML makes local and CI able to drift, which defeats the point of the pipeline.
+The Makefile is the single definition of what `lint`/`test`/`e2e` mean. CI calls those targets and must not reimplement them — logic added directly to the YAML makes local and CI able to drift, which defeats the point of the pipeline.
 
 ## Dependencies
 
@@ -23,7 +23,7 @@ The Makefile is the single definition of what `lint`/`test`/`e2e`/`prod-smoke` m
 ## Secrets
 
 - No secret is ever committed, logged, or written into a file that isn't gitignored. This includes `.env`, fixtures, and test data.
-- `SECRET_KEY` keeps no default in `config/settings.py`. Do not add one "to make things run" — supply it from the environment the way `make setup`, `pytest-env`, and `make prod-smoke` each already do.
+- `SECRET_KEY` keeps no default in `config/settings.py`. Do not add one "to make things run" — supply it from the environment the way `make setup` and `pytest-env` each already do.
 
 ## Migrations
 

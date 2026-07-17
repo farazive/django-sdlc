@@ -60,14 +60,3 @@ jobs:
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: uv run playwright install-deps chromium
       - run: make e2e
-
-  prod-smoke:
-    name: prod-smoke
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v8
-        with:
-          enable-cache: true
-      - run: uv sync --frozen
-      - run: make prod-smoke

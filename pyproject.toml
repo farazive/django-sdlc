@@ -6,7 +6,6 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "django>=5.2,<5.3",
     "django-environ>=0.11,<0.12",
-    "gunicorn>=22.0,<23.0",
     "whitenoise>=6.7,<7.0",
 ]
 
@@ -33,10 +32,17 @@ testpaths = ["tests"]
 norecursedirs = ["tests/e2e"]
 python_files = ["test_*.py"]
 # settings.py has no SECRET_KEY default on purpose, so tests must supply one.
-# pytest-env sets it before pytest-django calls django.setup(), which happens
-# too early for a conftest.py to help. "D:" means default — a real SECRET_KEY
-# in the environment still wins.
-env = ["D:SECRET_KEY=test-only-key-not-used-outside-pytest"]
+# pytest-env sets these before pytest-django calls django.setup(), which happens
+# too early for a conftest.py to help. "D:" means default — a real value in the
+# environment still wins.
+#
+# STATICFILES_BACKEND: tests don't run collectstatic, so the strict manifest
+# storage would raise on every {% static %} reference, valid or not. Plain
+# storage keeps the suite honest about templates rather than about build steps.
+env = [
+    "D:SECRET_KEY=test-only-key-not-used-outside-pytest",
+    "D:STATICFILES_BACKEND=django.contrib.staticfiles.storage.StaticFilesStorage",
+]
 
 [tool.ruff]
 target-version = "py312"

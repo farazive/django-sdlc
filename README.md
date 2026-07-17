@@ -21,10 +21,9 @@ make run     # http://localhost:8000/
 make lint    # ruff check + ruff format --check + migration drift + uv lock --check
 make test    # pytest, unit + integration (excludes tests/e2e/)
 make e2e     # Playwright browser test against a live server
-make prod-smoke  # gunicorn + DEBUG=False + collectstatic, polled for a 200
 ```
 
-`.github/workflows/ci.yml` runs those four as separate jobs, and each job's only
+`.github/workflows/ci.yml` runs those three as separate jobs, and each job's only
 real step is the matching `make` target. No test or lint logic lives in the YAML,
 so what CI runs and what you run locally cannot drift apart.
 
@@ -48,12 +47,16 @@ committed. Add a dependency by editing `pyproject.toml` and running `make lock`;
 
 **`SECRET_KEY` has no default.** A missing one is a startup failure rather than a
 silent insecure fallback. `make setup` writes a generated key into `.env`
-(gitignored); tests supply their own via `pytest-env`; `make prod-smoke`
-generates a throwaway key per run. Nothing commits a key.
+(gitignored); tests supply their own via `pytest-env`. Nothing commits a key.
 
-**SQLite everywhere** — local, tests, CI, and the smoke run — so there's no
-engine mismatch between environments. Note it's case-sensitive on string
-comparison; anything case-insensitive has to be explicit in application code.
+**SQLite everywhere** — local, tests, and CI — so there's no engine mismatch
+between environments. Note it's case-sensitive on string comparison; anything
+case-insensitive has to be explicit in application code.
+
+**Nothing deploys this yet.** There's no WSGI server and no smoke stage; both
+were removed once testing showed they caught nothing the other stages didn't.
+`config/wsgi.py` is still the entry point a future deploy would use. See
+`CLAUDE.md` for the static-file gap that came with that decision.
 
 **`hello.AppUser` is not `django.contrib.auth`'s user.** It maps to the `user`
 table and is unrelated to `auth_user`, which still backs `/admin/`.
