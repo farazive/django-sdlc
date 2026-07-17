@@ -37,7 +37,7 @@ Other targets: `make seed`, `make reset-db`, `make shell`, `make lock`.
 | `config/` | Project package — settings, URLs, WSGI/ASGI |
 | `hello/` | The single app: `AppUser` model, form, views, services |
 | `tests/` | Unit and integration tests; `tests/e2e/` holds the Playwright suite |
-| `docs/constitution.md` | Rules agents must follow in this repo |
+| `docs/agent-rules.md` | Rules agents must follow in this repo |
 | `CLAUDE.md` | Architecture notes and the reasoning behind non-obvious choices |
 
 ## Conventions worth knowing

@@ -65,4 +65,4 @@ No key is ever written to a file that's committed, or logged.
 - Run `make lint && make test` before opening a PR. `make e2e` too if the change touches templates/views/forms.
 - `.github/workflows/ci.yml` runs `lint`, `test`, `e2e`, `prod-smoke` as separate jobs, each just calling the matching `make` target — no test/lint/build logic lives in the YAML itself. Keep it that way: the Makefile is the single definition of what each stage means, so local and CI cannot drift.
 - The `e2e` job caches Playwright's browser download against the resolved Playwright version. A cache hit still runs `playwright install-deps` — the cached binary needs its system libraries regardless.
-- See `docs/constitution.md` for the rules agents may never break.
+- See `docs/agent-rules.md` for the rules agents may never break.

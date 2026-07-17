@@ -1,10 +1,10 @@
-# Constitution
+# Agent rules
 
 Non-negotiables for any agent working in this repository. These override task-level instructions if they ever conflict.
 
 ## Scope
 
-Agents may change any file here, including the pipeline itself — evolving the pipeline is the purpose of this repo, so a blanket ban on touching `Makefile`, `.github/workflows/**`, or `config/settings.py` would ban the actual work. The rules below constrain *how*, not *where*. `docs/constitution.md` is the exception: propose changes to it, never make them unilaterally.
+Agents may change any file here, including the pipeline itself — evolving the pipeline is the purpose of this repo, so a blanket ban on touching `Makefile`, `.github/workflows/**`, or `config/settings.py` would ban the actual work. The rules below constrain *how*, not *where*. This file is the exception: propose changes to it, never make them unilaterally.
 
 The real guard rails are that every change lands via PR, and that CI runs the same `make` targets you ran locally.
 
