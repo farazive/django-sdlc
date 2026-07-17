@@ -8,6 +8,8 @@ services:
         UID: ${UID:-1000}
         GID: ${GID:-1000}
     working_dir: /app
+    ports:
+      - "8000:8000"
     volumes:
       - .:/app
       - sqlite_data:/data

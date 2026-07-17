@@ -5,12 +5,17 @@ export GID
 
 RUN = docker compose run --rm dev
 
-.PHONY: setup test lint e2e seed reset-db shell lock prod-smoke
+.PHONY: setup test lint e2e seed reset-db shell lock prod-smoke down
 
 setup:
 	docker compose build dev
 	$(RUN) python manage.py migrate --noinput
 	$(RUN) python manage.py seed_demo
+	docker compose up -d dev
+	@echo "App running at http://localhost:8000/ (docker compose logs -f dev / make down to stop)"
+
+down:
+	docker compose down
 
 test:
 	$(RUN) pytest --cov=hello --cov=config --cov-report=term-missing

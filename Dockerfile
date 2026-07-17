@@ -34,7 +34,13 @@ COPY . .
 RUN chown -R appuser:appuser /app
 USER appuser
 
-# No ENTRYPOINT/CMD: every invocation is `docker compose run --rm dev <command>`.
+EXPOSE 8000
+
+# No ENTRYPOINT: every one-off invocation is `docker compose run --rm dev
+# <command>`, which overrides CMD anyway. CMD itself exists only so
+# `docker compose up -d dev` has something to run — the live-reloading dev
+# server for browsing the app locally.
+CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
 
 
 # ---- runtime: deployable image, no dev deps, no browsers ----
