@@ -9,6 +9,9 @@ staticfiles/
 *.sqlite3
 .DS_Store
 .pytest_cache/
+.ruff_cache/
+smoke.pid
+smoke.log
 htmlcov/
 .coverage
 test-results/

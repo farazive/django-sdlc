@@ -9,9 +9,8 @@ import environ
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 env = environ.Env()
-# Load a local .env file if present (useful when running manage.py outside
-# Docker). Inside Docker, docker-compose already injects these via env_file,
-# so this is a no-op there.
+# Load a local .env file if present. Values already in the real environment
+# win, so CI and `make prod-smoke` can override without touching the file.
 environ.Env.read_env(BASE_DIR / ".env")
 
 
@@ -64,7 +63,9 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-DATABASES = {"default": env.db("DATABASE_URL")}
+# SQLite everywhere — dev, tests, CI, and the gunicorn smoke run. Defaults to a
+# file beside manage.py; override DATABASE_URL to point somewhere else.
+DATABASES = {"default": env.db("DATABASE_URL", default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}")}
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

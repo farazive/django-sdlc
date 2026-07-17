@@ -2,7 +2,7 @@ from django.db import models
 
 
 class AppUser(models.Model):
-    """Maps to the MySQL 'user' table (distinct from django.contrib.auth's auth_user)."""
+    """Maps to the 'user' table (distinct from django.contrib.auth's auth_user)."""
 
     username = models.CharField(max_length=150, unique=True)
     email = models.EmailField(max_length=254, blank=True)
