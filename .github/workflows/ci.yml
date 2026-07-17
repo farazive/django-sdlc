@@ -1,7 +1,10 @@
 name: CI
 
 on:
+  # Scoped to main so a branch with an open PR doesn't trigger both events and
+  # run every job twice. pull_request covers everything else.
   push:
+    branches: [main]
   pull_request:
 
 # A new push to the same branch makes an in-flight run obsolete.
