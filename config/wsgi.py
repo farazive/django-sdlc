@@ -1,4 +1,5 @@
 """WSGI config for the config project, used by gunicorn."""
+
 import os
 
 from django.core.wsgi import get_wsgi_application

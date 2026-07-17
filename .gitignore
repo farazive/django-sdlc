@@ -8,3 +8,10 @@ venv/
 staticfiles/
 db.sqlite3
 .DS_Store
+.pytest_cache/
+htmlcov/
+.coverage
+test-results/
+playwright-report/
+node_modules/
+.claude/

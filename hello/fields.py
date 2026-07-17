@@ -11,7 +11,8 @@ class PhoneNumberField(forms.CharField):
     """CharField that normalizes formatting characters and validates the result."""
 
     default_error_messages = {
-        "invalid": "Enter a valid phone number, e.g. +14155552671 (7-15 digits, optional leading +).",
+        "invalid": "Enter a valid phone number, e.g. +14155552671 "
+        "(7-15 digits, optional leading +).",
     }
 
     def to_python(self, value):
