@@ -9,9 +9,8 @@ import environ
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 env = environ.Env()
-# Load a local .env file if present (useful when running manage.py outside
-# Docker). Inside Docker, docker-compose already injects these via env_file,
-# so this is a no-op there.
+# Load a local .env file if present. Values already in the real environment
+# win, so CI and tests can override without touching the file.
 environ.Env.read_env(BASE_DIR / ".env")
 
 
@@ -64,7 +63,9 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-DATABASES = {"default": env.db("DATABASE_URL")}
+# SQLite everywhere — dev, tests, and CI. Defaults to a file beside manage.py;
+# override DATABASE_URL to point somewhere else.
+DATABASES = {"default": env.db("DATABASE_URL", default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}")}
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -81,12 +82,22 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# WhiteNoise's manifest storage is strict: every {% static %} reference must
+# resolve against the manifest that collectstatic writes. That's what we want
+# when serving for real. Tests never run collectstatic, so there's no manifest
+# and strict mode would reject even valid references — pytest-env overrides
+# this to plain storage (see pyproject.toml).
+STATICFILES_BACKEND = env(
+    "STATICFILES_BACKEND",
+    default="whitenoise.storage.CompressedManifestStaticFilesStorage",
+)
+
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
     },
     "staticfiles": {
-        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+        "BACKEND": STATICFILES_BACKEND,
     },
 }
 

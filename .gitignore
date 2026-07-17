@@ -9,6 +9,7 @@ staticfiles/
 *.sqlite3
 .DS_Store
 .pytest_cache/
+.ruff_cache/
 htmlcov/
 .coverage
 test-results/

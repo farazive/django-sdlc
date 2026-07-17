@@ -1,4 +1,8 @@
-"""WSGI config for the config project, used by gunicorn."""
+"""WSGI config for the config project.
+
+Nothing serves this today — there is no WSGI server in the dependencies. It's
+kept as the entry point a future deploy would point at.
+"""
 
 import os
 
