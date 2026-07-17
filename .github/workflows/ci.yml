@@ -6,6 +6,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
 
 # A new push to the same branch makes an in-flight run obsolete.
 concurrency:
@@ -63,3 +64,159 @@ jobs:
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: uv run playwright install-deps chromium
       - run: make e2e
+
+# ---------------------------------------------------------------------------
+# REFERENCE ONLY — this is not a disabled job, it is a worked example.
+#
+# Nothing deploys this app and nothing is planned to. The block below exists to
+# show what an ECS Fargate deploy would look like if there were somewhere to
+# deploy to. It has never run. Do not uncomment it expecting it to work: it
+# depends on AWS infrastructure that does not exist (an ECR repo, a cluster, a
+# task definition, an IAM role) and on repo changes that have not been made (a
+# Dockerfile, a WSGI server). Read it, don't enable it.
+#
+# Read alongside the "no WSGI server and no deploy path" note in CLAUDE.md,
+# which explains why the pieces this needs were removed on purpose.
+# ---------------------------------------------------------------------------
+#
+# What has to exist before any of this means anything:
+#
+#   1. A Dockerfile. ECS runs containers, so unlike Beanstalk there is no
+#      "just hand it a source zip" path. Roughly: a python:3.12-slim base,
+#      `COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv`, `uv sync
+#      --frozen --no-dev`, then `uv run gunicorn config.wsgi:application`.
+#      uv works fine in a container, so unlike the Beanstalk route there is no
+#      requirements.txt export step — uv.lock stays the single source of truth.
+#
+#   2. gunicorn back in [project].dependencies. It was removed deliberately;
+#      a container with no WSGI server has nothing to run as PID 1.
+#
+#   3. A real database. This is the part that matters most and is easiest to
+#      miss. Fargate task filesystems are ephemeral and tasks are replaced on
+#      every deploy, so a SQLite file would be silently destroyed on each
+#      release — and with more than one task, each would get its own private
+#      copy of the database and they would diverge. ECS effectively forces
+#      RDS (or Aurora), which means the "SQLite everywhere, dev and CI and
+#      prod identical" property this repo is built around stops being true.
+#      That is a real architectural decision, not a config detail.
+#
+#   4. AWS-side infrastructure, created out-of-band (Terraform/CDK/console):
+#      an ECR repository, an ECS cluster, a Fargate service behind an ALB, a
+#      task definition JSON committed at .aws/task-definition.json, and an IAM
+#      role GitHub can assume via OIDC.
+#
+# deploy:
+#   name: deploy
+#   runs-on: ubuntu-latest
+#
+#   # Gate on the full suite. `needs` makes this job wait for all three AND
+#   # skip entirely if any of them fail — that is the actual point of splitting
+#   # lint/test/e2e into separate jobs rather than one script.
+#   needs: [lint, test, e2e]
+#
+#   # Deploy on a merge to main, never on a PR. Without this, every PR from a
+#   # fork would try to push to prod. The `push`/`pull_request` triggers at the
+#   # top of this file both reach this job, so the guard has to be here.
+#   if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+#
+#   # Ties the run to a GitHub Environment, which is where you would attach a
+#   # required-reviewer rule if you wanted a human to approve each release.
+#   environment: production
+#
+#   permissions:
+#     # Lets the job mint an OIDC token to swap for AWS credentials. This is
+#     # why there are no AWS keys in this repo's secrets: the token is minted
+#     # per-run and expires in minutes, so there is no long-lived key to leak
+#     # or rotate. `contents: read` has to be restated — naming any permission
+#     # here replaces the workflow-level block wholesale rather than adding to it.
+#     id-token: write
+#     contents: read
+#
+#   env:
+#     AWS_REGION: us-east-1
+#     ECR_REPOSITORY: django-pipeline
+#     ECS_CLUSTER: django-pipeline
+#     ECS_SERVICE: django-pipeline-web
+#     ECS_CONTAINER: web  # must match the container name in the task definition
+#
+#   steps:
+#     - uses: actions/checkout@v7
+#
+#     # Exchanges the OIDC token above for short-lived AWS credentials. The
+#     # role's trust policy on the AWS side is what restricts this to this repo
+#     # and this branch — the workflow cannot grant itself access.
+#     - uses: aws-actions/configure-aws-credentials@v4
+#       with:
+#         role-to-assume: arn:aws:iam::123456789012:role/github-actions-deploy
+#         aws-region: ${{ env.AWS_REGION }}
+#
+#     - id: ecr
+#       uses: aws-actions/amazon-ecr-login@v2
+#
+#     # Tag with the commit SHA, never `latest`. Two reasons: ECS needs the tag
+#     # to change to notice there is anything to deploy, and a mutable `latest`
+#     # makes it impossible to say which image a task is actually running when
+#     # you are trying to roll back at 2am.
+#     - id: build
+#       env:
+#         REGISTRY: ${{ steps.ecr.outputs.registry }}
+#       run: |
+#         IMAGE="$REGISTRY/$ECR_REPOSITORY:${{ github.sha }}"
+#         docker build -t "$IMAGE" .
+#         docker push "$IMAGE"
+#         echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+#
+#     # Migrations run as a one-off task BEFORE the service rolls, so the schema
+#     # is in place when new containers boot. This is the step people skip, and
+#     # then wonder why the first requests after a deploy 500.
+#     #
+#     # It also quietly assumes migrations are backward-compatible: during the
+#     # roll, old and new containers serve traffic against this same migrated
+#     # database at the same time. A migration that drops a column the old code
+#     # still selects will break live requests. The usual answer is to split it
+#     # into two deploys — add the new shape, ship code that stops using the old
+#     # one, then remove it.
+#     - name: migrate
+#       run: |
+#         aws ecs run-task \
+#           --cluster "$ECS_CLUSTER" \
+#           --task-definition django-pipeline-migrate \
+#           --launch-type FARGATE \
+#           --network-configuration 'awsvpcConfiguration={subnets=[subnet-abc123],securityGroups=[sg-abc123]}' \
+#           --overrides '{"containerOverrides":[{"name":"web","command":["python","manage.py","migrate","--noinput"]}]}'
+#         # NOTE: run-task returns as soon as the task is *scheduled*, not when
+#         # it finishes. Real usage needs an `aws ecs wait tasks-stopped` plus a
+#         # check of the container exit code, otherwise a failed migration looks
+#         # like a green step and the deploy proceeds on a broken schema.
+#
+#     # Takes the committed task definition, swaps in the image tag built above,
+#     # and writes the result to a temp file. The committed JSON stays the
+#     # declaration of everything else — CPU, memory, env vars, log config.
+#     - id: taskdef
+#       uses: aws-actions/amazon-ecs-render-task-definition@v1
+#       with:
+#         task-definition: .aws/task-definition.json
+#         container-name: ${{ env.ECS_CONTAINER }}
+#         image: ${{ steps.build.outputs.image }}
+#
+#     # Registers the new revision and rolls the service onto it. ECS starts new
+#     # tasks, waits for ALB health checks to pass, then drains the old ones —
+#     # so there is no downtime, provided the health check actually reflects
+#     # readiness. wait-for-service-stability makes the job fail if the new
+#     # tasks never go healthy, instead of reporting green over a failed roll.
+#     - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+#       with:
+#         task-definition: ${{ steps.taskdef.outputs.task-definition }}
+#         service: ${{ env.ECS_SERVICE }}
+#         cluster: ${{ env.ECS_CLUSTER }}
+#         wait-for-service-stability: true
+#
+# Secrets, for completeness: SECRET_KEY would not be set here. It belongs in
+# AWS Secrets Manager, referenced from the task definition's `secrets` block,
+# so ECS injects it at container start and it never passes through GitHub.
+# Same for DATABASE_URL, which by then is an RDS connection string.
+#
+# What this does NOT show, all of which is real work: collectstatic (build it
+# into the image), rollback (re-run the previous SHA's image), ALB health check
+# configuration, and where WhiteNoise stops being appropriate — behind an ALB
+# with a CDN in front, static files usually move to S3/CloudFront.
